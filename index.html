@@ -3,76 +3,110 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Kanu en vivo</title>
-<link rel="stylesheet" href="vendor/uPlot.min.css">
-<link rel="stylesheet" href="estilo.css">
-<script src="vendor/uPlot.iife.min.js"></script>
+<meta name="theme-color" content="#F4F1EB">
+<title>Kuna</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
+<style>
+/* Kuna: solo lo que el collar mide hoy. Mismo estilo que app/index.html (el prototipo). */
+:root{color-scheme:light dark;
+  --bg:light-dark(#F4F1EB,#141312);--card:light-dark(#FFFFFF,#1F1E1C);--ink:light-dark(#22211F,#F3EEE6);--mut:light-dark(#7A7368,#A39B8E);
+  --line:light-dark(#EFEAE2,#2C2A27);--chip:light-dark(#EEE9E0,#2A2825);
+  --walk:light-dark(#2F7A64,#6FC2A6);--walkbg:light-dark(#E2F0EA,#1C302A);
+  --play:light-dark(#C0562F,#F0936E);--playbg:light-dark(#FBE7DE,#3A2620);
+  --sleep:light-dark(#4A5FA8,#9BAEEB);--sleepbg:light-dark(#E6EAF7,#232A40);
+  --rest:light-dark(#8A94A6,#7E889A);--restbg:light-dark(#ECEEF2,#272A30);
+  --sniff:light-dark(#B98A1E,#E2B857);--sniffbg:light-dark(#F7EED8,#352D1B);
+  --sh:light-dark(rgba(70,50,20,.10),rgba(0,0,0,0))}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 'DM Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:14px;
+  padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+h1{font-size:28px;letter-spacing:-.6px;margin:0}
+p{margin:0}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.s{color:var(--mut);font-size:13px}
+.card{background:var(--card);border-radius:24px;padding:16px;box-shadow:0 10px 30px -18px var(--sh);display:flex;flex-direction:column;gap:12px}
+.t{font-weight:700}
+.n{font-weight:700;letter-spacing:-.8px;font-variant-numeric:tabular-nums}
+.chip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:12px;font-size:12px;font-weight:600;background:var(--b,var(--chip));color:var(--c,var(--mut));white-space:nowrap}
+.ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--b);color:var(--c);flex:none}
+.btn{height:54px;border-radius:18px;background:var(--ink);color:var(--bg);font-weight:700;font-size:16px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn:disabled{opacity:.4}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--mut)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.pill.on i{background:#3BC48A;box-shadow:0 0 0 3px color-mix(in srgb,#3BC48A 30%,transparent)}
+/* tarjeta en vivo */
+.hero{border-radius:28px;padding:18px;color:#fff;background:linear-gradient(150deg,var(--h1),var(--h2));display:flex;flex-direction:column;gap:16px;min-height:190px;position:relative;overflow:hidden;transition:background .6s}
+.live{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.2);border-radius:12px;padding:4px 10px;font-size:12px;font-weight:700;letter-spacing:.6px}
+.live i{width:7px;height:7px;border-radius:50%;background:#fff;animation:lat 1.4s infinite}
+@keyframes lat{50%{opacity:.25}}
+.st{font-size:34px;font-weight:700;letter-spacing:-1px;line-height:1.05}
+.barras{display:flex;align-items:flex-end;gap:2px;height:44px}
+.barras b{flex:1;background:rgba(255,255,255,.55);border-radius:2px;min-height:2px;transition:height .3s}
+/* franja del día */
+.franja{display:flex;height:34px;border-radius:10px;overflow:hidden}
+.franja i{flex:1}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.li:first-of-type{border-top:0}
+.grow{flex:1}
+.aviso{background:var(--sniffbg);color:var(--ink);border-radius:18px;padding:12px 14px;font-size:14px}
+.vacio{color:var(--mut);font-size:14px;padding:6px 0}
+.leyenda{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mut)}
+.leyenda span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--c);margin-right:5px}
+@media (prefers-reduced-motion:reduce){.live i{animation:none}.hero{transition:none}}
+</style>
 </head>
 <body>
 <main>
-  <header>
-    <div>
-      <h1>Kanu en vivo</h1>
-      <span class="sub" id="conexion">Sin conectar</span>
-    </div>
-    <div class="acciones">
-      <span class="bateria" id="bateria" hidden></span>
-      <button id="conectar" type="button" class="primario">Conectar collar</button>
-    </div>
-  </header>
+  <div class="row">
+    <div><h1>Kuna</h1><span class="pill" id="conexion"><i></i>Sin conectar</span></div>
+    <span class="chip" id="bateria" hidden></span>
+  </div>
 
-  <p class="aviso" id="sin-bluetooth" hidden>
-    Este navegador no tiene Bluetooth. En el Mac usa Google Chrome; en el iPhone, la app Bluefy.
-  </p>
+  <p class="aviso" id="sin-bluetooth" hidden>Este navegador no tiene Bluetooth. En el iPhone abre esta página en la app <b>Bluefy</b>; en el Mac, en Google Chrome.</p>
+  <button class="btn" id="conectar" type="button">Conectar collar</button>
 
-  <section class="estado" id="estado-card" style="--c: var(--s-quieta)">
-    <div class="fila-ahora"><span class="etq">Ahora</span><span class="cronometro" id="cronometro" title="Tiempo de la sesión desde que conectaste o tocaste Empezar de cero">Sesión 0:00:00</span></div>
-    <span class="estado-nombre" id="estado">—</span>
-    <div class="cifras">
-      <div><span class="etq">Ritmo</span><b id="ritmo">—</b><small>por min</small></div>
-      <div><span class="etq">Pasos</span><b id="pasos">0</b><small>estimados</small></div>
-      <div><span class="etq">Intensidad</span><b id="intensidad">—</b><small>mg</small></div>
+  <section class="hero" id="vivo" style="--h1:#7E8AA0;--h2:#48526A" aria-live="polite">
+    <div class="row"><span class="live" id="vivo-tag"><i></i>EN VIVO</span><span class="chip" style="background:rgba(255,255,255,.2);color:#fff" id="vivo-calib">calibrando</span></div>
+    <div style="display:flex;align-items:center;gap:14px">
+      <span style="width:56px;height:56px;border-radius:18px;background:rgba(255,255,255,.18);display:grid;place-items:center" id="vivo-icono"></span>
+      <div><p class="st" id="vivo-estado">—</p><p style="opacity:.85;font-size:14px;margin-top:4px" id="vivo-desde">Conecta el collar para ver qué hace ahora</p></div>
     </div>
-    <div class="inclinacion">
-      <div><span class="etq">Inclinación del cuello</span><b id="inclinacion">—</b><small id="inclinacion-nota">sin calibrar</small></div>
-      <button id="calibrar" type="button" disabled>Kuna está de pie</button>
+    <div class="barras" id="barras" aria-hidden="true"></div>
+  </section>
+
+  <section class="card" id="dia">
+    <div class="row"><p class="t" id="dia-titulo">Últimas 24 h</p><span class="chip" style="--c:var(--walk);--b:var(--walkbg)" id="dia-tag">medido</span></div>
+    <div id="dia-cuerpo"><p class="vacio">Aparece al conectar el collar: baja lo que registró minuto a minuto.</p></div>
+  </section>
+
+  <section class="g2">
+    <div class="card" style="gap:8px">
+      <div class="row"><span class="ic" style="--c:var(--walk);--b:var(--walkbg)" data-icono="steps"></span><span class="chip" style="--c:var(--sniff);--b:var(--sniffbg)">calibrando</span></div>
+      <p class="n" style="font-size:30px" id="pasos-hoy">—</p><p class="s">pasos hoy</p>
+    </div>
+    <div class="card" style="gap:8px">
+      <div class="row"><span class="ic" style="--c:var(--walk);--b:var(--walkbg)" data-icono="clock"></span><span class="chip" style="--c:var(--sniff);--b:var(--sniffbg)">calibrando</span></div>
+      <p class="n" style="font-size:30px" id="caminando-hoy">—</p><p class="s">caminando hoy</p>
     </div>
   </section>
 
-  <section class="panel">
-    <div class="panel-cab">
-      <h2>Tiempo en cada estado</h2>
-      <button id="reiniciar" type="button" title="Pone en cero tiempos, pasos y grabación">Empezar de cero</button>
-    </div>
-    <div class="barra" id="barra" aria-hidden="true"></div>
-    <ul class="leyenda" id="leyenda"></ul>
+  <section class="card">
+    <div class="row"><p class="t">Noche</p><span class="chip" style="--c:var(--walk);--b:var(--walkbg)">medido</span></div>
+    <div id="noche"><p class="vacio">Sin datos de la noche todavía.</p></div>
   </section>
 
-  <section class="panel">
-    <h2>Señal de los últimos 30 segundos (g)</h2>
-    <div id="grafico"></div>
+  <section class="card">
+    <div class="row"><p class="t">Salidas activas</p><span class="chip" style="--c:var(--walk);--b:var(--walkbg)">medido</span></div>
+    <div id="salidas"><p class="vacio">Sin salidas en las últimas 24 h.</p></div>
+    <p class="s">Ratos de 8 min o más con movimiento fuerte: paseos o juego intenso. Los pasos y minutos caminando aún se están calibrando.</p>
   </section>
 
-  <section class="panel">
-    <h2>Conexión</h2>
-    <div class="respaldo">
-      <p class="nota" id="respaldo-estado">Respaldo en el collar: desconocido.</p>
-      <button id="respaldo" type="button" disabled>Grabar respaldo en el collar</button>
-    </div>
-    <p class="nota">Con el respaldo activo, el collar guarda todo en su memoria aunque se corte la señal (hasta 3 h 50 min). Se descarga después por USB con scripts/sesion.py.</p>
-    <p class="nota" id="cortes">Sin cortes.</p>
-    <ul class="lista-cortes" id="lista-cortes"></ul>
-  </section>
-
-  <section class="panel">
-    <div class="panel-cab">
-      <h2>Grabación</h2>
-      <button id="guardar" type="button" disabled>Guardar CSV</button>
-    </div>
-    <p class="nota" id="grabacion">Todo lo que llega desde que conectas queda grabado aquí hasta que lo guardes.</p>
-  </section>
-
-  <p class="nota">Algoritmo v2: los umbrales son provisionales hasta calibrarlos con paseos grabados y videos de Kuna.</p>
+  <p class="s" id="actualizado" style="text-align:center"></p>
+  <p class="s" style="text-align:center">Solo muestra lo que el collar mide hoy. <b>Medido</b>: comparado con lo que pasó de verdad. <b>Calibrando</b>: funciona, pero los números aún se ajustan.</p>
 </main>
 <script type="module" src="app.js"></script>
 </body>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kanu en vivo</title>
+<link rel="stylesheet" href="vendor/uPlot.min.css">
+<link rel="stylesheet" href="estilo.css">
+<script src="vendor/uPlot.iife.min.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Kanu en vivo</h1>
+      <span class="sub" id="conexion">Sin conectar</span>
+    </div>
+    <div class="acciones">
+      <span class="bateria" id="bateria" hidden></span>
+      <button id="conectar" type="button" class="primario">Conectar collar</button>
+    </div>
+  </header>
+
+  <p class="aviso" id="sin-bluetooth" hidden>
+    Este navegador no tiene Bluetooth. En el Mac usa Google Chrome; en el iPhone, la app Bluefy.
+  </p>
+
+  <section class="estado" id="estado-card" style="--c: var(--s-quieta)">
+    <div class="fila-ahora"><span class="etq">Ahora</span><span class="cronometro" id="cronometro" title="Tiempo de la sesión desde que conectaste o tocaste Empezar de cero">Sesión 0:00:00</span></div>
+    <span class="estado-nombre" id="estado">—</span>
+    <div class="cifras">
+      <div><span class="etq">Ritmo</span><b id="ritmo">—</b><small>por min</small></div>
+      <div><span class="etq">Pasos</span><b id="pasos">0</b><small>estimados</small></div>
+      <div><span class="etq">Intensidad</span><b id="intensidad">—</b><small>mg</small></div>
+    </div>
+    <div class="inclinacion">
+      <div><span class="etq">Inclinación del cuello</span><b id="inclinacion">—</b><small id="inclinacion-nota">sin calibrar</small></div>
+      <button id="calibrar" type="button" disabled>Kuna está de pie</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-cab">
+      <h2>Tiempo en cada estado</h2>
+      <button id="reiniciar" type="button" title="Pone en cero tiempos, pasos y grabación">Empezar de cero</button>
+    </div>
+    <div class="barra" id="barra" aria-hidden="true"></div>
+    <ul class="leyenda" id="leyenda"></ul>
+  </section>
+
+  <section class="panel">
+    <h2>Señal de los últimos 30 segundos (g)</h2>
+    <div id="grafico"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Conexión</h2>
+    <div class="respaldo">
+      <p class="nota" id="respaldo-estado">Respaldo en el collar: desconocido.</p>
+      <button id="respaldo" type="button" disabled>Grabar respaldo en el collar</button>
+    </div>
+    <p class="nota">Con el respaldo activo, el collar guarda todo en su memoria aunque se corte la señal (hasta 3 h 50 min). Se descarga después por USB con scripts/sesion.py.</p>
+    <p class="nota" id="cortes">Sin cortes.</p>
+    <ul class="lista-cortes" id="lista-cortes"></ul>
+  </section>
+
+  <section class="panel">
+    <div class="panel-cab">
+      <h2>Grabación</h2>
+      <button id="guardar" type="button" disabled>Guardar CSV</button>
+    </div>
+    <p class="nota" id="grabacion">Todo lo que llega desde que conectas queda grabado aquí hasta que lo guardes.</p>
+  </section>
+
+  <p class="nota">Algoritmo v2: los umbrales son provisionales hasta calibrarlos con paseos grabados y videos de Kuna.</p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
