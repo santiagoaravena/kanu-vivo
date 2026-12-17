@@ -165,13 +165,17 @@ $("conectar").addEventListener("click", async () => {
   }
 });
 
-// vigilante: sin datos por 3 s se dice; por 6 s se reconecta
+// vigilante: con señal débil llegan menos paquetes, pero la conexión sigue viva; reconectar a la
+// fuerza tarda más que esperar. Sin datos por 3 s se avisa; solo se reconecta a la fuerza tras 20 s
+// (si el teléfono avisa que se cortó, gattserverdisconnected reconecta de inmediato)
+let debil = false;
 setInterval(() => {
   pintarDesde();
   if (!dispositivo || !ultimoDato) return;
   const sin = Date.now() - ultimoDato;
-  if (sin > 3000 && mostrado !== "nada") { mostrado = "nada"; pintarVivo("nada"); $("vivo-desde").textContent = "Se cortó la señal; reconectando"; }
-  if (sin > 6000 && !reconectando) reconectar();
+  if (sin > 3000 && !debil) { debil = true; estadoConexion("Señal débil", false); $("vivo-desde").textContent = "Señal débil: acércate al collar"; }
+  if (sin <= 3000 && debil) { debil = false; estadoConexion("Conectado", true); pintarDesde(); }
+  if (sin > 20000 && !reconectando) { debil = false; mostrado = "nada"; pintarVivo("nada"); $("vivo-desde").textContent = "Sin señal; reconectando"; reconectar(); }
 }, 1000);
 
 // ---------- historial por minuto ----------
