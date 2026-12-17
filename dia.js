@@ -58,7 +58,8 @@ export function episodios(L, t0, l, gap, desde = -Infinity, hasta = Infinity) {
   return out.map((e) => ({ ...e, ini: t0 + e.a * 60000, fin: t0 + (e.b + 1) * 60000 }));
 }
 
-// la última noche: el episodio de sueño más largo (>= 2 h) entre las 20:00 y las 10:00
+// la última noche: el episodio de sueño más largo (>= 2 h) entre las 20:00 y las 10:00, uniendo
+// huecos de hasta 30 min (16-12: se despertó 25 min a las 04:05 y la noche quedaba cortada en dos)
 export function noche(L, t0) {
   const fin0 = t0 + L.length * 60000;
   let n = null, ep = [];
@@ -66,7 +67,7 @@ export function noche(L, t0) {
     const ini = new Date(d); ini.setHours(20, 0, 0, 0);
     if (ini > d) ini.setDate(ini.getDate() - 1);
     const fin = new Date(ini); fin.setDate(fin.getDate() + 1); fin.setHours(10);
-    ep = episodios(L, t0, "d", 20, +ini, +fin);
+    ep = episodios(L, t0, "d", 30, +ini, +fin);
     if (ep.length) { const m = ep.reduce((a, b) => (b.n > a.n ? b : a)); if (m.n >= 120) { n = m; break; } }
   }
   if (!n) return null;
