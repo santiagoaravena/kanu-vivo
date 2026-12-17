@@ -44,7 +44,8 @@ const leer = (k) => { try { return JSON.parse(localStorage.getItem("kuna." + k))
 
 // ---------- en vivo ----------
 let analizador = crearAnalizador();
-let mostrado = null, desde = 0, candidato = null, candidatoN = 0;
+let mostrado = null, desde = 0;
+const recientes = [];   // últimos 6 resultados (3 s), ya agrupados
 const BARRAS = 40, barras = [];
 let seg = { suma: 0, n: 0, t: 0 };
 $("barras").innerHTML = "<b></b>".repeat(BARRAS);
@@ -62,13 +63,17 @@ function pintarDesde() {
   const s = Math.round((Date.now() - desde) / 1000);
   $("vivo-desde").textContent = s < 60 ? "desde hace un momento" : `desde hace ${hm(s / 60)}`;
 }
-// un estado nuevo se muestra recién cuando dura 4 s (8 resultados), para que no parpadee
+// el estado mostrado es el que más se repite en los últimos 3 s; cambia cuando el nuevo
+// junta 4 de 6 resultados (2 s), para que no parpadee sin quedarse atrás
 function nuevoEstado(e) {
   const g = grupo(e);
+  recientes.push(g);
+  if (recientes.length > 6) recientes.shift();
   if (!mostrado || mostrado === "nada") { mostrado = g; desde = Date.now(); pintarVivo(g); pintarDesde(); return; }
-  if (g === mostrado) { candidato = null; return; }
-  if (g !== candidato) { candidato = g; candidatoN = 0; }
-  if (++candidatoN >= 8) { mostrado = g; desde = Date.now() - 4000; candidato = null; pintarVivo(g); pintarDesde(); }
+  const c = {};
+  for (const x of recientes) c[x] = (c[x] || 0) + 1;
+  const top = Object.keys(c).reduce((a, b) => (c[b] > c[a] ? b : a));
+  if (top !== mostrado && c[top] >= 4) { mostrado = top; desde = Date.now() - 2000; pintarVivo(top); pintarDesde(); }
 }
 function barra(intensidad) {
   const ahora = Math.floor(Date.now() / 1000);
@@ -171,7 +176,13 @@ setInterval(() => {
 
 // ---------- historial por minuto ----------
 // guardado en el teléfono por arranque del collar: al reconectar solo baja los minutos nuevos
-let hist = leer("historial");   // { boot, origen, regs: [[actividad, activos, pico, mv, pasos, caminando]], primero }
+// el teléfono guarda lo que bajó de cada arranque del collar (hasta 7 días), así no se pierde si el
+// collar se reinicia: { [boot]: { origen, primero, regs: [[actividad, activos, pico, mv, pasos, caminando]] } }
+const GUARDA_MIN = 7 * 1440;
+let arranques = leer("arranques") || {};
+const viejo = leer("historial");   // formato anterior (un solo arranque)
+if (viejo && !arranques[viejo.boot]) arranques[viejo.boot] = { origen: viejo.origen, primero: viejo.primero, regs: viejo.regs };
+let hist = null;                   // el arranque actual del collar
 let bateria = leer("bateria");  // { mv, cargando, t }
 let ocupado = false;
 
@@ -219,12 +230,12 @@ async function actualizarHistorial() {
     guardar("bateria", bateria);
     pintarBateria();
     const primero = Math.max(0, info.total - MAX_MIN);
-    if (!hist || hist.boot !== info.boot) hist = { boot: info.boot, origen: info.origen, primero, regs: [] };
+    hist = arranques[info.boot] ||= { origen: info.origen, primero, regs: [] };
     hist.origen = info.origen;
-    // descarta lo que el collar ya no guarda
-    if (hist.primero < primero) { hist.regs.splice(0, primero - hist.primero); hist.primero = primero; }
+    // si el teléfono estuvo más de 24 h sin conectarse, el collar ya borró parte: lo que falta queda
+    // como hueco y lo nuevo va en un tramo aparte
     let m = hist.primero + hist.regs.length;
-    if (m < primero) { hist.primero = primero; hist.regs = []; m = primero; }
+    if (m < primero) { hist = arranques[`${info.boot}:${primero}`] = { origen: info.origen, primero, regs: [] }; m = primero; }
     $("dia-cuerpo").firstElementChild?.classList.contains("vacio") && info.total - m > 60 && ($("dia-cuerpo").innerHTML = '<p class="vacio">Bajando el historial del collar…</p>');
     while (m < info.total && dispositivo?.gatt.connected) {
       const { desde: d0, regs } = await leerTramo(m, info.tam);
@@ -232,12 +243,42 @@ async function actualizarHistorial() {
       hist.regs.push(...regs.slice(m - d0));
       m = hist.primero + hist.regs.length;
     }
-    guardar("historial", hist);
+    recortar();
+    guardar("arranques", arranques);
     pintarDia();
   } catch { /* se reintenta en el próximo ciclo */ }
   ocupado = false;
 }
 setInterval(actualizarHistorial, 60000);
+
+// deja solo los últimos 7 días entre todos los arranques
+function recortar() {
+  const fin = Math.max(...Object.values(arranques).map((a) => a.origen + (a.primero + a.regs.length) * 60000));
+  for (const [b, a] of Object.entries(arranques)) {
+    const sobra = Math.ceil((fin - GUARDA_MIN * 60000 - (a.origen + a.primero * 60000)) / 60000);
+    if (sobra >= a.regs.length) delete arranques[b];
+    else if (sobra > 0) { a.regs.splice(0, sobra); a.primero += sobra; }
+  }
+}
+
+// línea de tiempo continua de las últimas 24 h: cada arranque se clasifica aparte y los huecos
+// (collar apagado o sin bajar) quedan como "sin collar"
+function ultimas24h() {
+  const segs = Object.values(arranques).filter((a) => a.regs.length).map((a) => {
+    const minutos = a.regs.map((r, i) => ({ t: a.origen + (a.primero + i) * 60000, actividad: r[0], pico: r[2], bateria: r[3], pasos: r[4], caminando: r[5] }));
+    return { minutos, L: letras(minutos) };
+  }).sort((x, y) => x.minutos[0].t - y.minutos[0].t);
+  if (!segs.length) return null;
+  const ultimo = segs[segs.length - 1].minutos, fin = ultimo[ultimo.length - 1].t + 60000;
+  const t0 = Math.max(segs[0].minutos[0].t, fin - 1440 * 60000);
+  const n = Math.round((fin - t0) / 60000);
+  const L = new Array(n).fill("x"), minutos = Array.from({ length: n }, (_, i) => ({ t: t0 + i * 60000, pasos: 0, caminando: 0 }));
+  for (const sg of segs) sg.minutos.forEach((m, k) => {
+    const i = Math.round((m.t - t0) / 60000);
+    if (i >= 0 && i < n) { L[i] = sg.L[k]; minutos[i] = m; }
+  });
+  return { L, minutos, t0, n };
+}
 
 // ---------- pintar ----------
 function pintarBateria() {
@@ -249,12 +290,9 @@ function pintarBateria() {
 }
 
 function pintarDia() {
-  if (!hist || !hist.regs.length) return;
-  const minutos = hist.regs.map((r, i) => ({
-    t: hist.origen + (hist.primero + i) * 60000,
-    actividad: r[0], pico: r[2], bateria: r[3], pasos: r[4], caminando: r[5],
-  }));
-  const L = letras(minutos), n = L.length, t0 = minutos[0].t;
+  const u = ultimas24h();
+  if (!u) return;
+  const { L, minutos, t0, n } = u;
   const cnt = {};
   for (const l of L) cnt[l] = (cnt[l] || 0) + 1;
   // franja: bloques de 15 min con la letra más repetida
