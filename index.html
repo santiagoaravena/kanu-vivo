@@ -78,6 +78,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
     <div class="barras" id="barras" aria-hidden="true"></div>
   </section>
 
+  <section class="card" id="donde" hidden>
+    <div class="row"><p class="t">Dónde está</p><span class="chip" style="--c:var(--sniff);--b:var(--sniffbg)">red de Apple</span></div>
+    <div id="donde-mapa" style="height:180px;border-radius:16px;overflow:hidden;background:var(--chip)" role="region" aria-label="Última ubicación de Kuna"></div>
+    <div class="row"><div><p class="n" style="font-size:20px" id="donde-hace">—</p><p class="s" id="donde-det">Consultando…</p></div><a class="chip" id="donde-ir" target="_blank" rel="noopener" hidden>Ir</a></div>
+  </section>
+
   <section class="card" id="dia">
     <div class="row"><p class="t" id="dia-titulo">Últimas 24 h</p><span class="chip" style="--c:var(--walk);--b:var(--walkbg)" id="dia-tag">medido</span></div>
     <div id="dia-cuerpo"><p class="vacio">Aparece al conectar el collar: baja lo que registró minuto a minuto.</p></div>

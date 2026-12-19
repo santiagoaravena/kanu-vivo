@@ -346,3 +346,63 @@ $("vivo-desde").textContent = "Conecta el collar para ver qué hace ahora";
 pintarBateria();
 pintarDia();
 if (!navigator.bluetooth) { $("sin-bluetooth").hidden = false; $("conectar").disabled = true; }
+
+// ---------- dónde está (red Find My de Apple) ----------
+// Las ubicaciones las descifra el Mac de la casa (scripts/mapa_kuna.mjs) y llegan por Tailscale
+// (https privado): nunca pasan por GitHub. La dirección se configura una vez abriendo la app con
+// ?mapa=https://<mac>.<red>.ts.net  (queda guardada en el teléfono).
+const pMapa = new URLSearchParams(location.search).get("mapa");
+if (pMapa) guardar("mapa", pMapa.replace(/\/$/, ""));
+const MAPA = leer("mapa");
+let mapaDonde = null, capaDonde = null;
+const horaDia = (ms) => new Date(ms).toLocaleString("es-CL", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+function haceTexto(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return "Visto recién";
+  if (m < 60) return `Visto hace ${m} min`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `Visto hace ${h} h ${m % 60} min` : `Visto hace ${Math.floor(h / 24)} días`;
+}
+function cargarLeaflet() {
+  if (window.L) return Promise.resolve();
+  return new Promise((ok, no) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";
+    document.head.append(css);
+    const js = document.createElement("script");
+    js.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+    js.onload = ok; js.onerror = no;
+    document.head.append(js);
+  });
+}
+async function actualizarDonde() {
+  if (!MAPA) return;
+  $("donde").hidden = false;
+  try {
+    const r = await conLimite(fetch(MAPA + "/ubicaciones", { cache: "no-store" }), 15000, "sin respuesta");
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    const u = d.ubicaciones[0];
+    if (!u) { $("donde-hace").textContent = "Sin ubicaciones"; $("donde-det").textContent = "Aún no pasa un iPhone cerca del collar."; return; }
+    await cargarLeaflet();
+    if (!mapaDonde) {
+      mapaDonde = L.map("donde-mapa", { zoomControl: false, attributionControl: false, dragging: true }).setView([u.lat, u.lon], 16);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(mapaDonde);
+      capaDonde = L.layerGroup().addTo(mapaDonde);
+    }
+    capaDonde.clearLayers();
+    const verde = getComputedStyle(document.body).getPropertyValue("--walk").trim() || "#2F7A64";
+    L.circle([u.lat, u.lon], { radius: Math.max(u.precision_m, 10), color: verde, weight: 1, fillOpacity: .15 }).addTo(capaDonde);
+    L.circleMarker([u.lat, u.lon], { radius: 8, color: "#fff", weight: 3, fillColor: verde, fillOpacity: 1 }).addTo(capaDonde);
+    mapaDonde.setView([u.lat, u.lon]);
+    $("donde-hace").textContent = haceTexto(u.t);
+    $("donde-det").textContent = `${horaDia(u.t)} · ±${u.precision_m} m`;
+    $("donde-ir").href = `https://maps.apple.com/?q=${u.lat},${u.lon}`;
+    $("donde-ir").hidden = false;
+  } catch {
+    $("donde-hace").textContent = "Sin conexión con el Mac";
+    $("donde-det").textContent = "Revisa que Tailscale esté activo en el iPhone y el Mac encendido.";
+  }
+}
+actualizarDonde();
+setInterval(actualizarDonde, 120000);
