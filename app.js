@@ -270,16 +270,16 @@ function recortar() {
   }
 }
 
-// línea de tiempo continua de las últimas 24 h: cada arranque se clasifica aparte y los huecos
-// (collar apagado o sin bajar) quedan como "sin collar"
-function ultimas24h() {
+// línea de tiempo continua de los últimos `largo` minutos (24 h por defecto): cada arranque se
+// clasifica aparte y los huecos (collar apagado o sin bajar) quedan como "sin collar"
+function ultimas24h(largo = 1440) {
   const segs = Object.values(arranques).filter((a) => a.regs.length).map((a) => {
     const minutos = a.regs.map((r, i) => ({ t: a.origen + (a.primero + i) * 60000, actividad: r[0], pico: r[2], bateria: r[3], pasos: r[4], caminando: r[5] }));
     return { minutos, L: letras(minutos) };
   }).sort((x, y) => x.minutos[0].t - y.minutos[0].t);
   if (!segs.length) return null;
   const ultimo = segs[segs.length - 1].minutos, fin = ultimo[ultimo.length - 1].t + 60000;
-  const t0 = Math.max(segs[0].minutos[0].t, fin - 1440 * 60000);
+  const t0 = Math.max(segs[0].minutos[0].t, fin - largo * 60000);
   const n = Math.round((fin - t0) / 60000);
   const L = new Array(n).fill("x"), minutos = Array.from({ length: n }, (_, i) => ({ t: t0 + i * 60000, pasos: 0, caminando: 0 }));
   for (const sg of segs) sg.minutos.forEach((m, k) => {
@@ -331,13 +331,56 @@ function pintarDia() {
         <p class="t">${hora(nt.ini)} → ${hora(nt.fin)}</p><p class="s">${hm(nt.min)} dormida · ${nt.despertares} ${nt.despertares === 1 ? "despertar" : "despertares"}</p></div></div>`
     : '<p class="vacio">Sin una noche completa en el historial (necesita 2 h de sueño entre las 20:00 y las 10:00).</p>';
 
-  const sal = salidas(L, t0, minutos).slice(-6).reverse();
-  $("salidas").innerHTML = sal.length
-    ? sal.map((e) => `<div class="li"><span class="ic" style="--c:var(--walk);--b:var(--walkbg)">${I("steps", 18)}</span><div class="grow">
-        <p class="t">${hora(e.ini)} → ${hora(e.fin)} · ${hm(e.n)}</p><p class="s">${nf(e.pasos)} pasos · ${hm(e.caminando)} caminando</p></div></div>`).join("")
-    : '<p class="vacio">Sin salidas en las últimas 24 h.</p>';
+  pintarPaseos();
 
   $("actualizado").textContent = `Datos del collar hasta las ${hora(t0 + n * 60000)}`;
+}
+
+// historial de paseos: salidas activas de los últimos 7 días guardados en el teléfono, con sus
+// estadísticas del collar. Al abrir uno se ven los puntos de la red de Apple de ese rato (aproximados:
+// ±50-100 m, sin unir con línea porque no es el camino exacto).
+function dia(t) {
+  const d = new Date(t), hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const dias = Math.round((hoy - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  return dias === 0 ? "Hoy" : dias === 1 ? "Ayer" : d.toLocaleDateString("es-CL", { weekday: "long", day: "numeric" });
+}
+let paseos = [];
+function pintarPaseos() {
+  const u = ultimas24h(7 * 1440);
+  if (!u) return;
+  paseos = salidas(u.L, u.t0, u.minutos).reverse().slice(0, 20);
+  if (!paseos.length) { $("salidas").innerHTML = '<p class="vacio">Sin paseos en los últimos días.</p>'; return; }
+  let ultimoDia = "";
+  $("salidas").innerHTML = paseos.map((e, k) => {
+    const d = dia(e.ini), cab = d !== ultimoDia ? `<p class="s" style="margin:10px 0 2px;text-transform:capitalize">${d}</p>` : "";
+    ultimoDia = d;
+    return `${cab}<details class="paseo" data-k="${k}"><summary class="li" style="list-style:none;cursor:pointer">
+        <span class="ic" style="--c:var(--walk);--b:var(--walkbg)">${I("steps", 18)}</span><div class="grow">
+        <p class="t">${hora(e.ini)} → ${hora(e.fin)} · ${hm(e.n)}</p><p class="s">${nf(e.pasos)} pasos · ${hm(e.caminando)} caminando</p></div>
+        <span class="s" aria-hidden="true">›</span></summary>
+        <div class="paseo-mapa" style="height:170px;border-radius:14px;overflow:hidden;background:var(--chip);margin:4px 0 6px"></div>
+        <p class="s paseo-nota"></p></details>`;
+  }).join("");
+  document.querySelectorAll("details.paseo").forEach((el) => el.addEventListener("toggle", () => el.open && mapaPaseo(el)));
+}
+
+async function mapaPaseo(el) {
+  const e = paseos[+el.dataset.k], nota = el.querySelector(".paseo-nota");
+  if (!MAPA) { el.querySelector(".paseo-mapa").hidden = true; nota.textContent = "Sin ubicación: falta conectar el Mac de la casa."; return; }
+  if (!ubicFM) await actualizarDonde();
+  const pts = (ubicFM || []).filter((x) => x.t >= e.ini - 5 * 60000 && x.t <= e.fin + 5 * 60000);
+  if (!pts.length) { el.querySelector(".paseo-mapa").hidden = true; nota.textContent = "Ningún iPhone reportó la ubicación durante este paseo (o pasaron más de 7 días)."; return; }
+  if (el._mapa) return;
+  await cargarLeaflet();
+  const m = el._mapa = L.map(el.querySelector(".paseo-mapa"), { zoomControl: false, attributionControl: false });
+  baseMapa(m);
+  const azul = "#1A73E8";
+  for (const x of pts) {
+    L.circle([x.lat, x.lon], { radius: x.precision_m, color: azul, weight: 0, fillOpacity: .08 }).addTo(m);
+    L.circleMarker([x.lat, x.lon], { radius: 6, color: "#fff", weight: 2, fillColor: azul, fillOpacity: 1 }).bindTooltip(horaDia(x.t)).addTo(m);
+  }
+  m.fitBounds(L.latLngBounds(pts.map((x) => [x.lat, x.lon])), { padding: [30, 30], maxZoom: 16 });
+  nota.textContent = `${pts.length} punto${pts.length === 1 ? "" : "s"} de la red de Apple · aproximados (±${Math.min(...pts.map((x) => x.precision_m))}–${Math.max(...pts.map((x) => x.precision_m))} m), no es el camino exacto`;
 }
 
 // ---------- inicio ----------
@@ -354,7 +397,14 @@ if (!navigator.bluetooth) { $("sin-bluetooth").hidden = false; $("conectar").dis
 const pMapa = new URLSearchParams(location.search).get("mapa");
 if (pMapa) guardar("mapa", pMapa.replace(/\/$/, ""));
 const MAPA = leer("mapa");
-let mapaDonde = null, capaDonde = null;
+let mapaDonde = null, capaDonde = null, ubicFM = null;
+// mapa base simple tipo Google Maps / Waze: Esri gris (claro u oscuro según el teléfono) + nombres de calles
+function baseMapa(m) {
+  const oscuro = matchMedia("(prefers-color-scheme: dark)").matches;
+  const esri = (c) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${c}/MapServer/tile/{z}/{y}/{x}`;
+  L.tileLayer(esri(oscuro ? "World_Dark_Gray_Base" : "World_Light_Gray_Base"), { maxZoom: 19, maxNativeZoom: 16 }).addTo(m);
+  L.tileLayer(esri(oscuro ? "World_Dark_Gray_Reference" : "World_Light_Gray_Reference"), { maxZoom: 19, maxNativeZoom: 16 }).addTo(m);
+}
 const horaDia = (ms) => new Date(ms).toLocaleString("es-CL", { weekday: "short", hour: "2-digit", minute: "2-digit" });
 function haceTexto(ms) {
   const m = Math.round((Date.now() - ms) / 60000);
@@ -382,31 +432,20 @@ async function actualizarDonde() {
     const r = await conLimite(fetch(MAPA + "/ubicaciones", { cache: "no-store" }), 15000, "sin respuesta");
     const d = await r.json();
     if (d.error) throw new Error(d.error);
+    ubicFM = d.ubicaciones;
     const u = d.ubicaciones[0];
     if (!u) { $("donde-hace").textContent = "Sin ubicaciones"; $("donde-det").textContent = "Aún no pasa un iPhone cerca del collar."; return; }
     await cargarLeaflet();
     if (!mapaDonde) {
-      mapaDonde = L.map("donde-mapa", { zoomControl: false, attributionControl: false, dragging: true }).setView([u.lat, u.lon], 16);
-      // mapa base simple, igual que mapa/index.html (Esri gris + nombres de calles)
-      const oscuro = matchMedia("(prefers-color-scheme: dark)").matches;
-      const esri = (c) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${c}/MapServer/tile/{z}/{y}/{x}`;
-      L.tileLayer(esri(oscuro ? "World_Dark_Gray_Base" : "World_Light_Gray_Base"), { maxZoom: 19, maxNativeZoom: 16 }).addTo(mapaDonde);
-      L.tileLayer(esri(oscuro ? "World_Dark_Gray_Reference" : "World_Light_Gray_Reference"), { maxZoom: 19, maxNativeZoom: 16 }).addTo(mapaDonde);
+      mapaDonde = L.map("donde-mapa", { zoomControl: false, attributionControl: false }).setView([u.lat, u.lon], 16);
+      baseMapa(mapaDonde);
       capaDonde = L.layerGroup().addTo(mapaDonde);
     }
     capaDonde.clearLayers();
-    // recorrido de las últimas 24 h, igual que el mapa completo (mapa/index.html)
     const azul = "#1A73E8";
-    const linea = d.ubicaciones.filter((x) => Date.now() - x.t < 86400000).reverse().map((x) => [x.lat, x.lon]);
-    if (linea.length > 1) {
-      L.polyline(linea, { color: "#fff", weight: 9, opacity: .9, lineJoin: "round", lineCap: "round" }).addTo(capaDonde);
-      L.polyline(linea, { color: azul, weight: 5, lineJoin: "round", lineCap: "round" }).addTo(capaDonde);
-      linea.slice(0, -1).forEach((p) => L.circleMarker(p, { radius: 4, color: azul, weight: 2, fillColor: "#fff", fillOpacity: 1 }).addTo(capaDonde));
-    }
     L.circle([u.lat, u.lon], { radius: Math.max(u.precision_m, 10), color: azul, weight: 1, opacity: .4, fillOpacity: .12 }).addTo(capaDonde);
     L.circleMarker([u.lat, u.lon], { radius: 9, color: "#fff", weight: 3, fillColor: azul, fillOpacity: 1 }).addTo(capaDonde);
-    if (linea.length > 1) mapaDonde.fitBounds(L.latLngBounds(linea), { padding: [24, 24], maxZoom: 16 });
-    else mapaDonde.setView([u.lat, u.lon], 16);
+    mapaDonde.setView([u.lat, u.lon], 16);
     $("donde-hace").textContent = haceTexto(u.t);
     $("donde-det").textContent = `${horaDia(u.t)} · ±${u.precision_m} m`;
     $("donde-ir").href = `https://maps.apple.com/?q=${u.lat},${u.lon}`;
