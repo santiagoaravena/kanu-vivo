@@ -387,14 +387,26 @@ async function actualizarDonde() {
     await cargarLeaflet();
     if (!mapaDonde) {
       mapaDonde = L.map("donde-mapa", { zoomControl: false, attributionControl: false, dragging: true }).setView([u.lat, u.lon], 16);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(mapaDonde);
+      // mapa base simple, igual que mapa/index.html (Esri gris + nombres de calles)
+      const oscuro = matchMedia("(prefers-color-scheme: dark)").matches;
+      const esri = (c) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${c}/MapServer/tile/{z}/{y}/{x}`;
+      L.tileLayer(esri(oscuro ? "World_Dark_Gray_Base" : "World_Light_Gray_Base"), { maxZoom: 19, maxNativeZoom: 16 }).addTo(mapaDonde);
+      L.tileLayer(esri(oscuro ? "World_Dark_Gray_Reference" : "World_Light_Gray_Reference"), { maxZoom: 19, maxNativeZoom: 16 }).addTo(mapaDonde);
       capaDonde = L.layerGroup().addTo(mapaDonde);
     }
     capaDonde.clearLayers();
-    const verde = getComputedStyle(document.body).getPropertyValue("--walk").trim() || "#2F7A64";
-    L.circle([u.lat, u.lon], { radius: Math.max(u.precision_m, 10), color: verde, weight: 1, fillOpacity: .15 }).addTo(capaDonde);
-    L.circleMarker([u.lat, u.lon], { radius: 8, color: "#fff", weight: 3, fillColor: verde, fillOpacity: 1 }).addTo(capaDonde);
-    mapaDonde.setView([u.lat, u.lon]);
+    // recorrido de las últimas 24 h, igual que el mapa completo (mapa/index.html)
+    const azul = "#1A73E8";
+    const linea = d.ubicaciones.filter((x) => Date.now() - x.t < 86400000).reverse().map((x) => [x.lat, x.lon]);
+    if (linea.length > 1) {
+      L.polyline(linea, { color: "#fff", weight: 9, opacity: .9, lineJoin: "round", lineCap: "round" }).addTo(capaDonde);
+      L.polyline(linea, { color: azul, weight: 5, lineJoin: "round", lineCap: "round" }).addTo(capaDonde);
+      linea.slice(0, -1).forEach((p) => L.circleMarker(p, { radius: 4, color: azul, weight: 2, fillColor: "#fff", fillOpacity: 1 }).addTo(capaDonde));
+    }
+    L.circle([u.lat, u.lon], { radius: Math.max(u.precision_m, 10), color: azul, weight: 1, opacity: .4, fillOpacity: .12 }).addTo(capaDonde);
+    L.circleMarker([u.lat, u.lon], { radius: 9, color: "#fff", weight: 3, fillColor: azul, fillOpacity: 1 }).addTo(capaDonde);
+    if (linea.length > 1) mapaDonde.fitBounds(L.latLngBounds(linea), { padding: [24, 24], maxZoom: 16 });
+    else mapaDonde.setView([u.lat, u.lon], 16);
     $("donde-hace").textContent = haceTexto(u.t);
     $("donde-det").textContent = `${horaDia(u.t)} · ±${u.precision_m} m`;
     $("donde-ir").href = `https://maps.apple.com/?q=${u.lat},${u.lon}`;
