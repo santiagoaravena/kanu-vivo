@@ -122,7 +122,12 @@ async function conectarGatt() {
   estadoConexion("Conectando…");
   const servidor = await conLimite(dispositivo.gatt.connect(), 10000, "el collar no respondió");
   const servicio = await servidor.getPrimaryService(SERVICIO);
-  for (const [k, n] of [["info", 1], ["req", 3], ["data", 4], ["vivo", 6]]) car[k] = await servicio.getCharacteristic(UUID(n));
+  for (const [k, n] of [["info", 1], ["req", 3], ["data", 4], ["cmd", 5], ["vivo", 6]]) car[k] = await servicio.getCharacteristic(UUID(n));
+  // le pasa la hora al collar (CMD 3): así el Mac puede fechar este encendido desde la memoria
+  // permanente aunque el collar se reinicie antes de bajar los datos
+  const ancla = new DataView(new ArrayBuffer(9));
+  ancla.setUint8(0, 3); ancla.setBigUint64(1, BigInt(Date.now()), true);
+  try { await car.cmd.writeValue(ancla.buffer); } catch { /* firmware anterior */ }
   car.vivo.addEventListener("characteristicvaluechanged", alLlegar);
   await car.vivo.startNotifications();
   ultimoContador = null;
